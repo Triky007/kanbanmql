@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../components/Toast';
 import api from '../api/client';
 
 export default function ProjectsPage() {
@@ -12,6 +13,8 @@ export default function ProjectsPage() {
   const [clients, setClients] = useState([]);
 
   const canCreate = ['admin', 'direccion'].includes(user?.role);
+  const canDelete = user?.role === 'admin';
+  const toast = useToast();
 
   useEffect(() => { loadProjects(); }, []);
 
@@ -48,7 +51,19 @@ export default function ProjectsPage() {
       });
       setShowModal(false);
       loadProjects();
-    } catch (err) { console.error(err); }
+      toast.success('Proyecto creado correctamente');
+    } catch (err) { toast.error('Error al crear proyecto'); }
+  };
+
+  const handleDelete = async (e, projectId) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!window.confirm('¿Eliminar este proyecto y todas sus tareas?')) return;
+    try {
+      await api.delete(`/projects/${projectId}`);
+      loadProjects();
+      toast.success('Proyecto eliminado');
+    } catch (err) { toast.error('Error al eliminar proyecto'); }
   };
 
   return (
@@ -76,7 +91,12 @@ export default function ProjectsPage() {
             <Link to={`/projects/${project.id}`} key={project.id} className="project-quick-card animate-slide-up" style={{ animationDelay: `${i * 50}ms`, textDecoration: 'none', color: 'inherit' }}>
               <div className="flex items-center justify-between mb-2">
                 <span className={`badge badge-status-${project.status}`}>{project.status}</span>
+                <div className="flex items-center gap-2">
+                {canDelete && (
+                  <button className="btn btn-sm btn-danger" style={{padding:'2px 6px',fontSize:11}} onClick={(e) => handleDelete(e, project.id)} title="Eliminar">🗑️</button>
+                )}
                 <span style={{fontSize:'var(--font-xs)',color:'var(--text-secondary)'}}>{project.completed_count}/{project.task_count} tareas</span>
+                </div>
               </div>
               <h3 style={{fontSize:'var(--font-md)',fontWeight:600,marginBottom:'var(--space-1)'}}>{project.name}</h3>
               {project.location && <p className="text-secondary text-sm">📍 {project.location}</p>}

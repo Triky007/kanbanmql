@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import TaskModal from './TaskModal';
+import { useToast } from './Toast';
 import './KanbanBoard.css';
 
 const COLUMNS = [
@@ -16,11 +18,13 @@ const PRIORITY_COLORS = {
   baja: 'var(--priority-baja)',
 };
 
-export default function KanbanBoard({ tasks, onMoveTask, onCreateTask, canEdit }) {
+export default function KanbanBoard({ tasks, onMoveTask, onCreateTask, onRefresh, canEdit, projectId }) {
   const [draggedTask, setDraggedTask] = useState(null);
   const [dragOverColumn, setDragOverColumn] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(null);
+  const [selectedTask, setSelectedTask] = useState(null);
   const [newTask, setNewTask] = useState({ title: '', description: '', priority: 'media' });
+  const toast = useToast();
 
   const getColumnTasks = (columnKey) =>
     tasks.filter(t => t.column === columnKey).sort((a, b) => a.position - b.position);
@@ -50,6 +54,7 @@ export default function KanbanBoard({ tasks, onMoveTask, onCreateTask, canEdit }
     if (draggedTask && draggedTask.column !== columnKey) {
       const targetTasks = getColumnTasks(columnKey);
       onMoveTask(draggedTask.id, columnKey, targetTasks.length);
+      toast.success(`Tarea movida a ${COLUMNS.find(c => c.key === columnKey)?.label}`);
     }
   };
 
@@ -58,72 +63,97 @@ export default function KanbanBoard({ tasks, onMoveTask, onCreateTask, canEdit }
     onCreateTask({ ...newTask, column: showCreateModal });
     setShowCreateModal(null);
     setNewTask({ title: '', description: '', priority: 'media' });
+    toast.success('Tarea creada');
+  };
+
+  const handleTaskClick = (task, e) => {
+    // Don't open modal if dragging
+    if (e.defaultPrevented) return;
+    setSelectedTask(task);
   };
 
   return (
-    <div className="kanban-board">
-      {COLUMNS.map(col => {
-        const colTasks = getColumnTasks(col.key);
-        return (
-          <div
-            key={col.key}
-            className={`kanban-column ${dragOverColumn === col.key ? 'kanban-column-dragover' : ''}`}
-            onDragOver={(e) => handleDragOver(e, col.key)}
-            onDragLeave={() => setDragOverColumn(null)}
-            onDrop={(e) => handleDrop(e, col.key)}
-          >
-            <div className="kanban-column-header">
-              <div className="kanban-column-title">
-                <span className="kanban-column-dot" style={{ background: col.color }} />
-                <span>{col.icon} {col.label}</span>
+    <>
+      <div className="kanban-board">
+        {COLUMNS.map(col => {
+          const colTasks = getColumnTasks(col.key);
+          return (
+            <div
+              key={col.key}
+              className={`kanban-column ${dragOverColumn === col.key ? 'kanban-column-dragover' : ''}`}
+              onDragOver={(e) => handleDragOver(e, col.key)}
+              onDragLeave={() => setDragOverColumn(null)}
+              onDrop={(e) => handleDrop(e, col.key)}
+            >
+              <div className="kanban-column-header">
+                <div className="kanban-column-title">
+                  <span className="kanban-column-dot" style={{ background: col.color }} />
+                  <span>{col.icon} {col.label}</span>
+                </div>
+                <span className="kanban-column-count">{colTasks.length}</span>
               </div>
-              <span className="kanban-column-count">{colTasks.length}</span>
-            </div>
 
-            <div className="kanban-column-body">
-              {colTasks.map(task => (
-                <div
-                  key={task.id}
-                  className="kanban-task"
-                  draggable={canEdit}
-                  onDragStart={(e) => handleDragStart(e, task)}
-                  onDragEnd={handleDragEnd}
-                  style={{ borderLeftColor: PRIORITY_COLORS[task.priority] }}
-                >
-                  <div className="kanban-task-header">
-                    <span className={`badge badge-priority-${task.priority}`}>{task.priority}</span>
-                    {task.comment_count > 0 && (
-                      <span className="kanban-task-meta">💬 {task.comment_count}</span>
+              <div className="kanban-column-body">
+                {colTasks.map(task => (
+                  <div
+                    key={task.id}
+                    className="kanban-task"
+                    draggable={canEdit}
+                    onDragStart={(e) => handleDragStart(e, task)}
+                    onDragEnd={handleDragEnd}
+                    onClick={(e) => handleTaskClick(task, e)}
+                    style={{ borderLeftColor: PRIORITY_COLORS[task.priority] }}
+                  >
+                    <div className="kanban-task-header">
+                      <span className={`badge badge-priority-${task.priority}`}>{task.priority}</span>
+                      <div className="flex gap-2">
+                        {task.file_count > 0 && (
+                          <span className="kanban-task-meta">📎 {task.file_count}</span>
+                        )}
+                        {task.comment_count > 0 && (
+                          <span className="kanban-task-meta">💬 {task.comment_count}</span>
+                        )}
+                      </div>
+                    </div>
+                    <h4 className="kanban-task-title">{task.title}</h4>
+                    {task.description && (
+                      <p className="kanban-task-desc">{task.description.substring(0, 80)}{task.description.length > 80 ? '...' : ''}</p>
+                    )}
+                    {task.technicians?.length > 0 && (
+                      <div className="kanban-task-assignees">
+                        {task.technicians.map(t => (
+                          <span key={t.id} className="kanban-task-avatar" title={t.full_name}>
+                            {t.full_name.charAt(0)}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
-                  <h4 className="kanban-task-title">{task.title}</h4>
-                  {task.description && (
-                    <p className="kanban-task-desc">{task.description.substring(0, 80)}{task.description.length > 80 ? '...' : ''}</p>
-                  )}
-                  {task.technicians?.length > 0 && (
-                    <div className="kanban-task-assignees">
-                      {task.technicians.map(t => (
-                        <span key={t.id} className="kanban-task-avatar" title={t.full_name}>
-                          {t.full_name.charAt(0)}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
+                ))}
 
-              {canEdit && (
-                <button
-                  className="kanban-add-task"
-                  onClick={() => setShowCreateModal(col.key)}
-                >
-                  + Añadir tarea
-                </button>
-              )}
+                {canEdit && (
+                  <button
+                    className="kanban-add-task"
+                    onClick={() => setShowCreateModal(col.key)}
+                  >
+                    + Añadir tarea
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
+
+      {/* Task Detail Modal */}
+      {selectedTask && (
+        <TaskModal
+          task={selectedTask}
+          projectId={projectId}
+          onClose={() => setSelectedTask(null)}
+          onUpdate={() => { setSelectedTask(null); if (onRefresh) onRefresh(); }}
+        />
+      )}
 
       {/* Create Task Modal */}
       {showCreateModal && (
@@ -159,6 +189,6 @@ export default function KanbanBoard({ tasks, onMoveTask, onCreateTask, canEdit }
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

@@ -81,6 +81,7 @@ export default function ProjectPage() {
         tasks={tasks}
         onMoveTask={handleMoveTask}
         onCreateTask={handleCreateTask}
+        onRefresh={loadProject}
         canEdit={canEdit}
         projectId={id}
       />

@@ -240,3 +240,78 @@ def create_comment(
     ).filter(Comment.id == comment.id).first()
     
     return comment
+
+
+@router.get("/api/tasks/{task_id}", response_model=TaskResponse)
+def get_task(
+    task_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Get a single task by ID."""
+    task = db.query(Task).filter(Task.id == task_id).options(
+        joinedload(Task.technicians),
+    ).first()
+    if not task:
+        raise HTTPException(status_code=404, detail="Tarea no encontrada")
+    
+    comment_count = db.query(Comment).filter(Comment.task_id == task.id).count()
+    from app.models.file import FileAttachment
+    file_count = db.query(FileAttachment).filter(FileAttachment.task_id == task.id).count()
+    
+    return TaskResponse(
+        id=task.id, title=task.title, description=task.description,
+        project_id=task.project_id, column=task.column, priority=task.priority,
+        position=task.position, created_at=task.created_at, updated_at=task.updated_at,
+        technicians=[UserBrief.model_validate(t) for t in task.technicians],
+        comment_count=comment_count, file_count=file_count,
+    )
+
+
+@router.delete("/api/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_task(
+    task_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(role_required(["admin", "direccion"])),
+):
+    """Delete a task. Admin and direccion only."""
+    task = db.query(Task).filter(Task.id == task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail="Tarea no encontrada")
+    
+    # Delete related comments
+    db.query(Comment).filter(Comment.task_id == task_id).delete()
+    # Delete related files
+    from app.models.file import FileAttachment
+    db.query(FileAttachment).filter(FileAttachment.task_id == task_id).delete()
+    # Delete task technician associations
+    db.query(TaskTechnician).filter(TaskTechnician.task_id == task_id).delete()
+    
+    db.delete(task)
+    db.commit()
+    return None
+
+
+@router.get("/api/tasks/{task_id}/files")
+def list_task_files(
+    task_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List files attached to a task."""
+    from app.models.file import FileAttachment
+    files = db.query(FileAttachment).filter(
+        FileAttachment.task_id == task_id
+    ).order_by(FileAttachment.created_at.desc()).all()
+    
+    return [
+        {
+            "id": f.id,
+            "filename": f.original_name,
+            "file_path": f.filepath,
+            "file_size": f.file_size,
+            "content_type": f.file_type,
+            "uploaded_at": f.created_at,
+        }
+        for f in files
+    ]

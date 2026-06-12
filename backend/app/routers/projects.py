@@ -152,3 +152,37 @@ def assign_technicians(
     db.commit()
     db.refresh(project)
     return project
+
+
+@router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(role_required(["admin"])),
+):
+    """Delete a project and all its tasks. Admin only."""
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+    
+    from app.models.task import Task, Comment, TaskTechnician
+    from app.models.file import FileAttachment
+    
+    # Get all task IDs for this project
+    task_ids = [t.id for t in db.query(Task.id).filter(Task.project_id == project_id).all()]
+    
+    if task_ids:
+        # Delete comments, files, and technician assignments for all tasks
+        db.query(Comment).filter(Comment.task_id.in_(task_ids)).delete(synchronize_session=False)
+        db.query(FileAttachment).filter(FileAttachment.task_id.in_(task_ids)).delete(synchronize_session=False)
+        db.query(TaskTechnician).filter(TaskTechnician.task_id.in_(task_ids)).delete(synchronize_session=False)
+        # Delete tasks
+        db.query(Task).filter(Task.project_id == project_id).delete(synchronize_session=False)
+    
+    # Clear project technicians
+    project.technicians = []
+    db.flush()
+    
+    db.delete(project)
+    db.commit()
+    return None
